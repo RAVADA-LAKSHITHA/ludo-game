@@ -137,14 +137,39 @@ class _GameScreenState extends State<GameScreen> {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: AspectRatio(aspectRatio: 1, child: _buildBoard()),
-            ),
-            Expanded(child: _buildControls()),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Leave room for the controls under the board, and never let
+            // the board grow bigger than the window or 640px.
+            const controlsHeight = 200.0;
+            const padding = 12.0;
+            final boardSize = [
+              constraints.maxWidth - padding * 2,
+              constraints.maxHeight - controlsHeight - padding * 2,
+              640.0,
+            ].reduce(min).clamp(200.0, 640.0).toDouble();
+
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(padding),
+                  child: SizedBox(
+                    width: boardSize,
+                    height: boardSize,
+                    child: _buildBoard(),
+                  ),
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 160),
+                      child: Center(child: _buildControls()),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
     );
