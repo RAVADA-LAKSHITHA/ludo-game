@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../game/board.dart';
@@ -22,15 +25,103 @@ class _GameScreenState extends State<GameScreen> {
     game = LudoGame(players: widget.players);
   }
 
-  void _roll() => setState(game.roll);
+  final _rng = Random();
 
-  void _move(PlayerColor owner, int tokenIndex) {
-    if (owner != game.current) return;
-    if (!game.legalMoves().contains(tokenIndex)) return;
-    setState(() => game.move(tokenIndex));
+  /// True while the dice or a token is animating; input is ignored.
+  bool _busy = false;
+
+  /// Dice face shown while the dice is "rolling".
+  int? _rollingFace;
+
+  /// Token positions to display while a move is being animated.
+  Map<PlayerColor, List<int>>? _display;
+
+  /// Bumped on restart so in-flight animations stop touching new state.
+  int _generation = 0;
+
+  Timer? _diceTimer;
+
+  @override
+  void dispose() {
+    _diceTimer?.cancel();
+    super.dispose();
   }
 
-  void _restart() => setState(() => game = LudoGame(players: widget.players));
+  void _roll() {
+    if (_busy || !game.canRoll) return;
+    final gen = _generation;
+    setState(() {
+      _busy = true;
+      _rollingFace = _rng.nextInt(6) + 1;
+    });
+    var ticks = 0;
+    _diceTimer?.cancel();
+    _diceTimer = Timer.periodic(const Duration(milliseconds: 70), (t) {
+      if (!mounted || gen != _generation) {
+        t.cancel();
+        return;
+      }
+      ticks++;
+      if (ticks < 9) {
+        setState(() => _rollingFace = _rng.nextInt(6) + 1);
+      } else {
+        t.cancel();
+        setState(() {
+          _rollingFace = null;
+          game.roll();
+          _busy = false;
+        });
+      }
+    });
+  }
+
+  Future<void> _move(PlayerColor owner, int tokenIndex) async {
+    if (_busy || owner != game.current) return;
+    if (!game.legalMoves().contains(tokenIndex)) return;
+
+    final gen = _generation;
+    final before = {
+      for (final e in game.tokens.entries) e.key: List<int>.of(e.value),
+    };
+    final from = before[owner]![tokenIndex];
+
+    // The rules engine applies the whole move at once; the screen then walks
+    // the token to its destination while showing the pre-move positions for
+    // everything else (so a captured token stays put until the mover lands).
+    setState(() {
+      _busy = true;
+      _display = before;
+      game.move(tokenIndex);
+    });
+
+    final to = game.tokens[owner]![tokenIndex];
+    final steps = from == yardProgress
+        ? [0]
+        : [for (var p = from + 1; p <= to; p++) p];
+
+    for (final p in steps) {
+      await Future<void>.delayed(const Duration(milliseconds: 160));
+      if (!mounted || gen != _generation) return;
+      setState(() => _display![owner]![tokenIndex] = p);
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (!mounted || gen != _generation) return;
+    setState(() {
+      _display = null;
+      _busy = false;
+    });
+  }
+
+  void _restart() {
+    _diceTimer?.cancel();
+    setState(() {
+      _generation++;
+      _busy = false;
+      _rollingFace = null;
+      _display = null;
+      game = LudoGame(players: widget.players);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,15 +155,16 @@ class _GameScreenState extends State<GameScreen> {
       builder: (context, constraints) {
         final cell = constraints.maxWidth / 15;
         final tokenSize = cell * 0.8;
-        final movable = game.pendingRoll == null
+        final movable = (game.pendingRoll == null || _busy)
             ? const <int>[]
             : game.legalMoves();
+        final shown = _display ?? game.tokens;
 
         // Collect every token with its position so stacked tokens can be
         // nudged apart.
         final entries = <_TokenEntry>[];
         for (final color in game.players) {
-          final list = game.tokens[color]!;
+          final list = shown[color]!;
           for (var i = 0; i < list.length; i++) {
             entries.add(_TokenEntry(color, i, list[i]));
           }
@@ -98,7 +190,7 @@ class _GameScreenState extends State<GameScreen> {
           children.add(
             AnimatedPositioned(
               key: ValueKey('${e.color.name}_${e.index}'),
-              duration: const Duration(milliseconds: 250),
+              duration: const Duration(milliseconds: 140),
               curve: Curves.easeInOut,
               left: pos.col * cell - tokenSize / 2 + nudge,
               top: pos.row * cell - tokenSize / 2 - nudge,
@@ -170,11 +262,14 @@ class _GameScreenState extends State<GameScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _DiceFace(value: game.lastRoll),
+            _DiceFace(
+              value: _rollingFace ?? game.lastRoll,
+              rolling: _rollingFace != null,
+            ),
             const SizedBox(width: 20),
             FilledButton.icon(
               style: FilledButton.styleFrom(backgroundColor: accent),
-              onPressed: game.canRoll ? _roll : null,
+              onPressed: (game.canRoll && !_busy) ? _roll : null,
               icon: const Icon(Icons.casino),
               label: const Text('Roll'),
             ),
@@ -202,22 +297,27 @@ class _TokenEntry {
 
 class _DiceFace extends StatelessWidget {
   final int? value;
-  const _DiceFace({required this.value});
+  final bool rolling;
+  const _DiceFace({required this.value, this.rolling = false});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 64,
-      height: 64,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.black54, width: 2),
-      ),
-      child: Text(
-        value?.toString() ?? '?',
-        style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+    return AnimatedRotation(
+      turns: rolling ? 0.04 : 0,
+      duration: const Duration(milliseconds: 70),
+      child: Container(
+        width: 64,
+        height: 64,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.black54, width: 2),
+        ),
+        child: Text(
+          value?.toString() ?? '?',
+          style: const TextStyle(fontSize: 32, fontWeight: FontWeight.bold),
+        ),
       ),
     );
   }

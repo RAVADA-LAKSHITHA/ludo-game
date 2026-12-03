@@ -40,8 +40,8 @@ if it replaces them).
 
 ## Ideas for next steps
 
-- Dice roll animation and sound
-- Step-by-step token movement along the path
+- Sound effects
+- (done) dice roll animation and cell-by-step token movement
 - Computer opponents
 - Blocks (two same-colour tokens on a cell)
 - Online multiplayer
