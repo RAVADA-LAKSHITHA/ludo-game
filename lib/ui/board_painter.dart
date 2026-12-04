@@ -5,7 +5,9 @@ import 'palette.dart';
 
 /// Paints the static Ludo board (yards, track, home columns, centre).
 class BoardPainter extends CustomPainter {
-  const BoardPainter();
+  /// Colours that are playing; the yards of the others are drawn grey.
+  final Set<PlayerColor> active;
+  const BoardPainter({required this.active});
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -25,7 +27,11 @@ class BoardPainter extends CustomPainter {
     for (final color in PlayerColor.values) {
       final o = yardOrigin[color]!;
       final outer = Rect.fromLTWH(o.col * cell, o.row * cell, 6 * cell, 6 * cell);
-      canvas.drawRect(outer, fill..color = colorOf(color));
+      final playing = active.contains(color);
+      canvas.drawRect(
+        outer,
+        fill..color = playing ? colorOf(color) : Colors.grey.shade400,
+      );
       final inner = Rect.fromLTWH(
           (o.col + 1) * cell, (o.row + 1) * cell, 4 * cell, 4 * cell);
       canvas.drawRRect(
@@ -38,7 +44,7 @@ class BoardPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(p.col * cell, p.row * cell),
           cell * 0.55,
-          fill..color = lightOf(color),
+          fill..color = playing ? lightOf(color) : Colors.grey.shade300,
         );
       }
     }
@@ -104,5 +110,7 @@ class BoardPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant BoardPainter oldDelegate) => false;
+  bool shouldRepaint(covariant BoardPainter oldDelegate) =>
+      oldDelegate.active.length != active.length ||
+      !oldDelegate.active.containsAll(active);
 }

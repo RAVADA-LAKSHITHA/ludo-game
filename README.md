@@ -1,6 +1,6 @@
 # Ludo (Flutter)
 
-A pass-and-play Ludo game for 2-4 players on one device.
+A Ludo game for 2-4 players on one device. Each colour can be a human or a computer player.
 
 ## Getting started
 
@@ -24,10 +24,13 @@ if it replaces them).
 | --- | --- |
 | `lib/game/board.dart` | Board geometry: 52-cell track, home columns, safe squares |
 | `lib/game/ludo_game.dart` | Pure-Dart rules engine (no Flutter imports) |
+| `lib/game/ai.dart` | Computer player: scores each legal move and picks the best |
+| `lib/ui/setup_screen.dart` | Choose Human / CPU / Off for each colour |
 | `lib/ui/board_painter.dart` | `CustomPainter` that draws the board |
 | `lib/ui/game_screen.dart` | Gameplay screen: tokens, dice, turn flow |
-| `lib/main.dart` | App entry and player-count picker |
+| `lib/main.dart` | App entry point |
 | `test/ludo_game_test.dart` | Unit tests for geometry and rules |
+| `test/ai_test.dart` | Unit tests for the computer player |
 
 ## Rules implemented
 
@@ -42,6 +45,6 @@ if it replaces them).
 
 - Sound effects
 - (done) dice roll animation and cell-by-step token movement
-- Computer opponents
+- (done) computer opponents and setup screen
 - Blocks (two same-colour tokens on a cell)
 - Online multiplayer

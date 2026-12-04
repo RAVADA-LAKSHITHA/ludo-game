@@ -76,6 +76,27 @@ class LudoGame {
     ];
   }
 
+  /// Whether moving the current player's token [tokenIndex] by [roll] (default:
+  /// the pending roll) would capture an opponent token.
+  bool wouldCapture(int tokenIndex, [int? roll]) {
+    final r = roll ?? pendingRoll;
+    if (r == null) return false;
+    final from = tokens[current]![tokenIndex];
+    final to = from == yardProgress ? 0 : from + r;
+    if (to > lastTrackProgress) return false;
+    final idx = trackIndex(current, to);
+    if (safeTrackIndices.contains(idx)) return false;
+    for (final other in players) {
+      if (other == current) continue;
+      for (final q in tokens[other]!) {
+        if (q >= 0 && q <= lastTrackProgress && trackIndex(other, q) == idx) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   bool _canMove(int progress, int roll) {
     if (progress == yardProgress) return roll == 6;
     if (progress >= finishedProgress) return false;

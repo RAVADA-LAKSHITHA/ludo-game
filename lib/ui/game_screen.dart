@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import '../game/ai.dart';
 import '../game/board.dart';
 import '../game/ludo_game.dart';
 import 'board_painter.dart';
@@ -10,7 +11,15 @@ import 'palette.dart';
 
 class GameScreen extends StatefulWidget {
   final List<PlayerColor> players;
-  const GameScreen({super.key, required this.players});
+
+  /// Colours controlled by the computer. Everyone else is a human.
+  final Set<PlayerColor> computers;
+
+  const GameScreen({
+    super.key,
+    required this.players,
+    this.computers = const {},
+  });
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -18,12 +27,6 @@ class GameScreen extends StatefulWidget {
 
 class _GameScreenState extends State<GameScreen> {
   late LudoGame game;
-
-  @override
-  void initState() {
-    super.initState();
-    game = LudoGame(players: widget.players);
-  }
 
   final _rng = Random();
 
@@ -41,10 +44,40 @@ class _GameScreenState extends State<GameScreen> {
 
   Timer? _diceTimer;
 
+  /// True while a computer action is waiting to fire.
+  bool _autoPending = false;
+
+  bool get _isComputerTurn =>
+      !game.isOver && widget.computers.contains(game.current);
+
+  @override
+  void initState() {
+    super.initState();
+    game = LudoGame(players: widget.players);
+    _autoPlay();
+  }
+
   @override
   void dispose() {
     _diceTimer?.cancel();
     super.dispose();
+  }
+
+  /// If it is a computer player's turn, roll or move for it after a short
+  /// pause so the human can follow what happens.
+  void _autoPlay() {
+    if (!mounted || _busy || _autoPending || !_isComputerTurn) return;
+    _autoPending = true;
+    final gen = _generation;
+    Future<void>.delayed(const Duration(milliseconds: 700), () {
+      _autoPending = false;
+      if (!mounted || gen != _generation || _busy || !_isComputerTurn) return;
+      if (game.canRoll) {
+        _roll();
+      } else if (game.pendingRoll != null) {
+        _move(game.current, chooseToken(game));
+      }
+    });
   }
 
   void _roll() {
@@ -71,6 +104,7 @@ class _GameScreenState extends State<GameScreen> {
           game.roll();
           _busy = false;
         });
+        _autoPlay();
       }
     });
   }
@@ -110,6 +144,7 @@ class _GameScreenState extends State<GameScreen> {
       _display = null;
       _busy = false;
     });
+    _autoPlay();
   }
 
   void _restart() {
@@ -117,10 +152,12 @@ class _GameScreenState extends State<GameScreen> {
     setState(() {
       _generation++;
       _busy = false;
+      _autoPending = false;
       _rollingFace = null;
       _display = null;
       game = LudoGame(players: widget.players);
     });
+    _autoPlay();
   }
 
   @override
@@ -180,7 +217,7 @@ class _GameScreenState extends State<GameScreen> {
       builder: (context, constraints) {
         final cell = constraints.maxWidth / 15;
         final tokenSize = cell * 0.8;
-        final movable = (game.pendingRoll == null || _busy)
+        final movable = (game.pendingRoll == null || _busy || _isComputerTurn)
             ? const <int>[]
             : game.legalMoves();
         final shown = _display ?? game.tokens;
@@ -198,7 +235,9 @@ class _GameScreenState extends State<GameScreen> {
 
         final children = <Widget>[
           Positioned.fill(
-            child: const CustomPaint(painter: BoardPainter()),
+            child: CustomPaint(
+              painter: BoardPainter(active: widget.players.toSet()),
+            ),
           ),
         ];
 
@@ -222,7 +261,10 @@ class _GameScreenState extends State<GameScreen> {
               width: tokenSize,
               height: tokenSize,
               child: GestureDetector(
-                onTap: () => _move(e.color, e.index),
+                onTap: () {
+                  if (widget.computers.contains(e.color)) return;
+                  _move(e.color, e.index);
+                },
                 child: Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -267,7 +309,7 @@ class _GameScreenState extends State<GameScreen> {
             Text('${i + 1}. ${LudoGame.nameOf(order[i])}',
                 style: TextStyle(
                     fontSize: 18,
-                    color: colorOf(order[i]),
+                    color: textColorOf(order[i]),
                     fontWeight: FontWeight.w600)),
           const SizedBox(height: 16),
           FilledButton(onPressed: _restart, child: const Text('Play again')),
@@ -275,13 +317,19 @@ class _GameScreenState extends State<GameScreen> {
       );
     }
 
+    final computerTurn = _isComputerTurn;
+    final label = "${LudoGame.nameOf(game.current)}'s turn"
+        '${computerTurn ? ' (computer)' : ''}';
+
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         Text(
-          "${LudoGame.nameOf(game.current)}'s turn",
+          label,
           style: TextStyle(
-              fontSize: 22, fontWeight: FontWeight.bold, color: accent),
+              fontSize: 22,
+              fontWeight: FontWeight.bold,
+              color: textColorOf(game.current)),
         ),
         const SizedBox(height: 12),
         Row(
@@ -293,8 +341,12 @@ class _GameScreenState extends State<GameScreen> {
             ),
             const SizedBox(width: 20),
             FilledButton.icon(
-              style: FilledButton.styleFrom(backgroundColor: accent),
-              onPressed: (game.canRoll && !_busy) ? _roll : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: accent,
+                foregroundColor: onColor(accent),
+              ),
+              onPressed:
+                  (game.canRoll && !_busy && !computerTurn) ? _roll : null,
               icon: const Icon(Icons.casino),
               label: const Text('Roll'),
             ),

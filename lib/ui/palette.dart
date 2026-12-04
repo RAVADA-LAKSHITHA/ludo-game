@@ -10,3 +10,14 @@ Color colorOf(PlayerColor c) => switch (c) {
     };
 
 Color lightOf(PlayerColor c) => Color.lerp(colorOf(c), Colors.white, 0.55)!;
+
+/// A darker shade of the player's colour that stays readable as text on a
+/// light background (plain yellow is not).
+Color textColorOf(PlayerColor c) =>
+    HSLColor.fromColor(colorOf(c)).withLightness(0.32).toColor();
+
+/// Black or white, whichever is readable on top of [background].
+Color onColor(Color background) =>
+    ThemeData.estimateBrightnessForColor(background) == Brightness.light
+        ? Colors.black87
+        : Colors.white;
